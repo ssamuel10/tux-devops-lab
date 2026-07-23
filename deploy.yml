@@ -1,0 +1,66 @@
+---
+# A diferencia de playbook.yml (que instala Docker UNA vez), este
+# playbook corre en CADA despliegue: descarga la imagen ya construida
+# en Jenkins desde ECR y reemplaza el contenedor. El servidor nunca
+# vuelve a compilar nada, solo ejecuta el artefacto que ya fue
+# probado y empaquetado en el pipeline.
+- name: Desplegar la última imagen desde ECR
+  hosts: servidor_tux
+  become: true
+
+  vars:
+    ecr_registry: "{{ aws_account_id }}.dkr.ecr.{{ aws_region }}.amazonaws.com"
+    ecr_repo_url: "{{ ecr_registry }}/tux-app-lab4"
+    image_tag: "latest" # Jenkins lo sobreescribe con --extra-vars
+
+  tasks:
+    - name: Asegurar utilidades del sistema
+      ansible.builtin.package:
+        name:
+          - unzip
+          #- curl
+        state: present
+
+    - name: Instalar o actualizar AWS CLI v2 oficial
+      ansible.builtin.shell: |
+        curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "/tmp/awscliv2.zip"
+        unzip -o /tmp/awscliv2.zip -d /tmp/
+        /tmp/aws/install --update
+      args:
+        creates: /usr/local/bin/aws
+
+    - name: Garantizar librerías necesarias de Python para Docker en Ansible
+      ansible.builtin.pip:
+        name:
+          - requests
+          - docker
+        state: present
+    - name: Obtener token de autenticación de ECR
+      ansible.builtin.command: /usr/local/bin/aws ecr get-login-password --region {{ aws_region }}
+      register: ecr_login
+      changed_when: false
+      #no_log: true
+
+    - name: Autenticar Docker contra ECR
+      community.docker.docker_login:
+        registry_url: "{{ ecr_registry }}"
+        username: AWS
+        password: "{{ ecr_login.stdout }}"
+        reauthorize: true
+
+    - name: Descargar la imagen nueva desde ECR
+      community.docker.docker_image:
+        name: "{{ ecr_repo_url }}"
+        tag: "{{ image_tag }}"
+        source: pull
+        force_source: true
+
+    - name: Recrear el contenedor con la imagen descargada
+      community.docker.docker_container:
+        name: hola-devops
+        image: "{{ ecr_repo_url }}:{{ image_tag }}"
+        state: started
+        restart_policy: always
+        recreate: true
+        published_ports:
+          - "80:5000"

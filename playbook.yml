@@ -1,0 +1,76 @@
+---
+# Todo lo que hiciste a mano por SSH en el lab 4, convertido en pasos
+# declarativos. La diferencia clave frente a esos comandos sueltos:
+# cada módulo de Ansible es idempotente, es decir, podés correr este
+# playbook cien veces y el resultado final es siempre el mismo estado
+# deseado, sin duplicar instalaciones ni fallar si algo ya existe.
+- name: Configurar Docker y desplegar la app en el servidor
+  hosts: servidor_tux
+  become: true # equivalente a anteponer "sudo" a cada tarea
+
+  vars:
+    app_dir: /home/ec2-user/app
+
+  tasks:
+    - name: Instalar Docker
+      ansible.builtin.dnf:
+        name: docker
+        state: present
+
+    - name: Iniciar y habilitar el servicio Docker
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Agregar ec2-user al grupo docker
+      ansible.builtin.user:
+        name: ec2-user
+        groups: docker
+        append: true
+
+    - name: Instalar pip3
+      ansible.builtin.dnf:
+        name: python3-pip
+        state: present
+
+    - name: Instalar el SDK de Docker para Python
+      ansible.builtin.pip:
+        name: docker
+        state: present
+
+    - name: Crear el directorio de la app en el servidor
+      ansible.builtin.file:
+        path: "{{ app_dir }}"
+        state: directory
+        owner: ec2-user
+        mode: "0755"
+
+    - name: Copiar el código de la app
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/app/{{ item }}"
+        dest: "{{ app_dir }}/{{ item }}"
+        owner: ec2-user
+        mode: "0644"
+      loop:
+        - app.py
+        - requirements.txt
+        - Dockerfile
+
+    - name: Construir la imagen Docker
+      community.docker.docker_image:
+        name: hola-devops
+        tag: latest
+        source: build
+        build:
+          path: "{{ app_dir }}"
+        force_source: true # reconstruye si el código cambió desde la última corrida
+
+    - name: Correr el contenedor
+      community.docker.docker_container:
+        name: hola-devops
+        image: "hola-devops:latest"
+        state: started
+        restart_policy: always
+        published_ports:
+          - "80:5000"

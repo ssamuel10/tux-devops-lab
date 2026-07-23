@@ -1,0 +1,7 @@
+---
+# Los módulos ansible.builtin.* ya vienen incluidos con Ansible, pero
+# community.docker.* es una colección aparte que hay que instalar,
+# igual que "pip install algo" en Python. Se instala una sola vez con:
+#   ansible-galaxy collection install -r requirements.yml
+collections:
+  - name: community.docker
