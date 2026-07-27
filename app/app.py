@@ -88,6 +88,19 @@ HTML_TEMPLATE = """
             font-size: 0.85rem;
             color: #64748b;
         }
+	.pipeline-container {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 15px;
+            max-width: 750px; /* <--- Cambiar a 750px fuerza el diseño 3x2 */
+            background-color: #1e293b;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            border: 1px solid #334155;
+        }
     </style>
 </head>
 <body>
